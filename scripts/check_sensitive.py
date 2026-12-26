@@ -82,7 +82,7 @@ BINARY_EXTS = frozenset({
 
 SENSITIVE_FILE_RE = re.compile(
     r"(?i)(^|/)(state\.json|cookies?[^/]*\.txt|cookie\.txt|"
-    r"storage[-_]state\.json|login_status\.txt|edge-profile[^/]*|"
+    r"mstoken\.txt|storage[-_]state\.json|login_status\.txt|edge-profile[^/]*|"
     r"auth\.json|\.env(\..*)?|settings\.json|\.sensitive-scan\.json)$"
 )
 

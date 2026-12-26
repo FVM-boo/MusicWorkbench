@@ -1,0 +1,13 @@
+# <type>(<scope>): <subject>
+#
+# <type> 仅限：build | chore | ci | docs | feat | fix | perf | refactor | revert | style | test
+# <scope> 可选，使用小写字母、数字与 . _ / - 组合
+# <subject> 不超过 72 字符，不以句号结尾，不留尾随空白
+#
+# 正文与标题之间保留一个空行；说明变更动机与影响，每行建议不超过 72 字符。
+# 破坏性变更请在 footer 中使用 BREAKING CHANGE: 说明迁移方式。
+#
+# 示例：
+# chore(ci): add four governance gates
+#
+# 统一 CI 校验入口并冻结当前发布基线的提交数量上限。

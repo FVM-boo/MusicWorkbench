@@ -3,7 +3,7 @@
 """开源脱敏干净版敏感信息自检工具（规则 S01–S07）。
 
 仅依赖 Python 标准库。默认扫描工作树；传入 ``--include-history`` 时追加扫描
-git 对象库中的全部历史 blob，并校验仓库是否为单初始提交。
+git 对象库中的全部历史 blob、annotated tag 注解消息，并执行 S06 四项治理检查。
 
 规则
 ----
@@ -12,13 +12,13 @@ S02 真实凭据、API Key、JWT、会话 Cookie 与明文密钥不得出现
 S03 Cookie / 登录态 / 本地用户配置文件不得入库
 S04 真实账号身份信息（昵称、UserID、ShortID）不得出现
 S05 个人盘符与旧外部项目路径不得出现
-S06 git 历史对象必须干净，且仅含单个初始提交（--include-history）
+S06 git 历史对象必须干净、提交数与格式合规、旧提交在 refs 图中不可达（--include-history）
 S07 运行时数据目录与私有业务目录不得出现在干净树中
 
 用法
 ----
     python scripts/check_sensitive.py
-    python scripts/check_sensitive.py --root . --json --strict
+    python scripts/check_sensitive.py --root . --max-commits 2 --json --strict
     python scripts/check_sensitive.py --include-history
 """
 from __future__ import annotations
@@ -36,6 +36,14 @@ from typing import Iterable
 SELF_PATH = "scripts/check_sensitive.py"
 SELF_BEGIN = "# --- RULE LITERALS BEGIN (self-exempt) ---"
 SELF_END = "# --- RULE LITERALS END (self-exempt) ---"
+
+# 复用提交校验规则的单一正则源，避免规则漂移
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_commits import validate_message  # noqa: E402
+
+DEFAULT_MAX_COMMITS = 2
+MAX_COMMITS_UPPER = 100
+LEGACY_COMMIT_SHA = "4933735"
 
 # --- RULE LITERALS BEGIN (self-exempt) ---
 # 精确占位符白名单：命中时仅移除这些确切字面量，不做模糊豁免
@@ -224,51 +232,175 @@ def scan_worktree(root: Path, skip_binary_read: bool = True) -> list[Finding]:
     return findings
 
 
+def _git_checked(root: Path, *args: str) -> tuple[bool, str, str]:
+    """执行 git 命令并返回 (是否成功, stdout, stderr)，失败时不吞掉错误。"""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+    except OSError as exc:
+        return False, "", str(exc)
+    return proc.returncode == 0, proc.stdout.strip(), proc.stderr.strip()
+
+
 def _git(root: Path, *args: str) -> str:
-    proc = subprocess.run(
-        ["git", "-C", str(root), *args],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
+    ok, out, _ = _git_checked(root, *args)
+    return out if ok else ""
+
+
+def _check_annotated_tag_messages(root: Path) -> list[Finding]:
+    """S06 检查 2 补充：扫描 annotated tag 的注解消息。"""
+    findings: list[Finding] = []
+    ok, out, err = _git_checked(
+        root, "for-each-ref", "--format=%(refname) %(objectname) %(objecttype)", "refs/tags"
     )
-    return proc.stdout.strip() if proc.returncode == 0 else ""
+    if not ok:
+        return [Finding("S06", ".git", 0, f"git for-each-ref 读取 tag 失败：{err or 'unknown error'}")]
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[2] != "tag":
+            continue
+        ref, oid, _obj_type = parts
+        ok, content, err = _git_checked(root, "cat-file", "tag", oid)
+        if not ok:
+            findings.append(Finding("S06", ref, 0, f"git cat-file tag 失败：{err or 'unknown error'}"))
+            continue
+        _header, sep, message = content.partition("\n\n")
+        if not sep:
+            message = ""
+        findings.extend(check_content(message, ref))
+    return findings
 
 
-def scan_history(root: Path) -> tuple[list[Finding], list[str]]:
-    """扫描 git 对象库中的全部 blob，并校验单初始提交（S06）。"""
+def _check_legacy_unreachability(root: Path) -> list[Finding]:
+    """S06 检查 4：仅按可达性判断旧提交是否泄漏，绝不按对象存在性判断。"""
+    findings: list[Finding] = []
+    ok, revs_out, err = _git_checked(root, "rev-list", "--all")
+    if not ok:
+        return [Finding("S06", ".git", 0, f"git rev-list --all 失败：{err or 'unknown error'}")]
+    ok, refs_out, err = _git_checked(
+        root, "for-each-ref", "--format=%(objectname) %(*objectname)"
+    )
+    if not ok:
+        return [Finding("S06", ".git", 0, f"git for-each-ref 失败：{err or 'unknown error'}")]
+
+    nodes = set(revs_out.splitlines())
+    for line in refs_out.splitlines():
+        nodes.update(tok for tok in line.split() if tok)
+    for node in nodes:
+        if node.startswith(LEGACY_COMMIT_SHA):
+            findings.append(Finding(
+                "S06", ".git", 0, f"旧提交 {LEGACY_COMMIT_SHA} 在 refs 图中可达"))
+            break
+
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "merge-base", "--is-ancestor", LEGACY_COMMIT_SHA, "HEAD"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+    except OSError as exc:
+        return findings + [Finding(
+            "S06", ".git", 0, f"git merge-base --is-ancestor 失败：{exc}")]
+
+    if proc.returncode == 0:
+        findings.append(Finding(
+            "S06", ".git", 0, f"旧提交 {LEGACY_COMMIT_SHA} 为 HEAD 祖先"))
+    elif proc.returncode != 1:
+        stderr = proc.stderr.strip()
+        # 全新克隆中旧对象不存在时该命令返回 128；对象不存在即不可达，属于预期状态
+        absent_markers = ("Not a valid object name", "bad revision", "unknown revision")
+        if not any(marker.lower() in stderr.lower() for marker in absent_markers):
+            findings.append(Finding(
+                "S06", ".git", 0,
+                f"git merge-base --is-ancestor 失败：{stderr or proc.returncode}"))
+    return findings
+
+
+def scan_history(root: Path, max_commits: int = DEFAULT_MAX_COMMITS) -> tuple[list[Finding], list[str]]:
+    """扫描 git 对象库中的全部 blob，并执行 S06 四项治理检查。"""
     findings: list[Finding] = []
     notes: list[str] = []
     if not (root / ".git").exists():
         notes.append("未发现 git 仓库，--include-history 仅扫描工作树")
         return findings, notes
-    count_text = _git(root, "rev-list", "--count", "HEAD")
-    if count_text.isdigit() and int(count_text) != 1:
+
+    # S06 检查 1：HEAD 与 --all 可达提交数均不得超过上限
+    ok, head_count, err = _git_checked(root, "rev-list", "--count", "HEAD")
+    if not ok:
+        findings.append(Finding("S06", ".git", 0, f"git rev-list --count HEAD 失败：{err or 'unknown error'}"))
+    elif not head_count.isdigit() or int(head_count) > max_commits:
         findings.append(Finding(
-            "S06", ".git", 0, f"期望 1 个初始提交，实际 {count_text} 个提交"))
-    objects_text = _git(root, "rev-list", "--objects", "--all")
-    for line in objects_text.splitlines():
-        parts = line.split(None, 1)
-        if len(parts) != 2:
-            continue
-        oid, rel = parts[0], _posix(parts[1])
-        obj_type = _git(root, "cat-file", "-t", oid)
-        if obj_type != "blob":
-            continue
-        findings.extend(check_path(rel))
-        content = subprocess.run(
-            ["git", "-C", str(root), "cat-file", "blob", oid],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        ).stdout.decode("utf-8", errors="replace")
-        findings.extend(check_content(content, rel))
+            "S06", ".git", 0, f"HEAD 可达提交数 {head_count} 超过上限 {max_commits}"))
+    ok, all_count, err = _git_checked(root, "rev-list", "--count", "--all")
+    if not ok:
+        findings.append(Finding("S06", ".git", 0, f"git rev-list --count --all 失败：{err or 'unknown error'}"))
+    elif not all_count.isdigit() or int(all_count) > max_commits:
+        findings.append(Finding(
+            "S06", ".git", 0, f"--all 可达提交数 {all_count} 超过上限 {max_commits}"))
+
+    # S06 检查 2：既有 rev-list --objects --all 全 blob 扫描 + annotated tag 注解消息
+    ok, objects_out, err = _git_checked(root, "rev-list", "--objects", "--all")
+    if not ok:
+        findings.append(Finding("S06", ".git", 0, f"git rev-list --objects --all 失败：{err or 'unknown error'}"))
+    else:
+        objects_text = objects_out
+        for line in objects_text.splitlines():
+            parts = line.split(None, 1)
+            if len(parts) != 2:
+                continue
+            oid, rel = parts[0], _posix(parts[1])
+            obj_type = _git(root, "cat-file", "-t", oid)
+            if obj_type != "blob":
+                continue
+            findings.extend(check_path(rel))
+            content = subprocess.run(
+                ["git", "-C", str(root), "cat-file", "blob", oid],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            ).stdout.decode("utf-8", errors="replace")
+            findings.extend(check_content(content, rel))
+        findings.extend(_check_annotated_tag_messages(root))
+
+    # S06 检查 3：全提交 Conventional Commits 合规（复用 check_commits.validate_message）
+    ok, revs_out, err = _git_checked(root, "rev-list", "--all")
+    if not ok:
+        findings.append(Finding("S06", ".git", 0, f"git rev-list --all 失败：{err or 'unknown error'}"))
+    else:
+        for oid in revs_out.splitlines():
+            ok, message, err = _git_checked(root, "log", "-1", "--format=%B", oid)
+            if not ok:
+                findings.append(Finding(
+                    "S06", ".git", 0, f"git log -1 {oid} 失败：{err or 'unknown error'}"))
+                continue
+            errors = validate_message(message)
+            if errors:
+                lines = message.splitlines()
+                subject = lines[0] if lines else ""
+                findings.append(Finding(
+                    "S06", ".git", 0,
+                    f"提交 {oid[:8]} 不符合 Conventional Commits：{'；'.join(errors)}",
+                    _snippet(subject),
+                ))
+
+    # S06 检查 4：旧提交可达性
+    findings.extend(_check_legacy_unreachability(root))
     return findings, notes
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI 入口：退出码 0 通过、1 命中、2 参数错误、3 内部异常。"""
     parser = argparse.ArgumentParser(
         description="开源脱敏干净版敏感信息自检（S01–S07）"
     )
@@ -276,11 +408,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", dest="as_json",
                         help="以 JSON 格式输出报告")
     parser.add_argument("--include-history", action="store_true",
-                        help="追加扫描 git 对象库中的全部历史 blob")
+                        help="追加扫描 git 对象库中的全部历史 blob 并执行 S06 检查")
+    parser.add_argument("--max-commits", type=int, default=DEFAULT_MAX_COMMITS,
+                        help="S06 允许的最大可达提交数（1..100，默认 2）")
     parser.add_argument("--strict", action="store_true",
                         help="严格模式：历史不可扫描等提示也视为失败")
     parser.add_argument("--quiet", action="store_true", help="仅输出结论，不逐条打印命中")
     args = parser.parse_args(argv)
+
+    if not 1 <= args.max_commits <= MAX_COMMITS_UPPER:
+        parser.error("--max-commits 必须为 1..100 之间的整数")
 
     root = Path(args.root).resolve()
     if not root.is_dir():
@@ -290,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
     findings = scan_worktree(root)
     notes: list[str] = []
     if args.include_history:
-        hist_findings, notes = scan_history(root)
+        hist_findings, notes = scan_history(root, args.max_commits)
         findings.extend(hist_findings)
 
     # 同一规则/路径/行去重，避免多条同义正则重复计数
@@ -301,6 +438,7 @@ def main(argv: list[str] | None = None) -> int:
         "root": str(root),
         "rules": ["S01", "S02", "S03", "S04", "S05", "S06", "S07"],
         "include_history": args.include_history,
+        "max_commits": args.max_commits,
         "finding_count": len(unique),
         "findings": [f.to_dict() for f in unique],
         "notes": notes,
@@ -320,4 +458,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception as exc:  # noqa: BLE001
+        print(f"内部错误：{exc}", file=sys.stderr)
+        raise SystemExit(3)

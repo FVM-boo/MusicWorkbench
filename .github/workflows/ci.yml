@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -t . -v
+
+  sensitive-scan:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Run sensitive scan
+        run: python scripts/check_sensitive.py --root . --max-commits 2 --include-history --strict --json
+
+  web-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install web dependencies
+        working-directory: web
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            echo "::notice::package-lock.json 缺失，使用 npm install 降级安装"
+            npm install
+          fi
+      - name: Build web
+        working-directory: web
+        run: npm run build
+
+  commit-lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate commit messages
+        run: python scripts/check_commits.py --json
+      - name: Validate tag version consistency
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          expected = tag[1:] if tag.startswith("v") else tag
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          web_pkg = json.loads(Path("web/package.json").read_text(encoding="utf-8"))
+          versions = {
+              "pyproject.toml": pyproject["project"]["version"],
+              "web/package.json": web_pkg["version"],
+          }
+          for name, value in versions.items():
+              if value != expected:
+                  print(f"版本不一致：tag {tag} 与 {name} ({value})", file=sys.stderr)
+                  sys.exit(1)
+          print(f"版本一致：{tag}")
+          PY

@@ -118,10 +118,15 @@ class ProfileConflict(RuntimeError):
 
 
 class ProfileLock:
-    """按 profile 路径互斥的进程内轻量锁。"""
+    """按 profile 路径互斥的进程内可重入锁（同一 owner 引用计数）。
+
+    同链路预持锁（如 API 层）与 provider 内部持锁必须使用同一 owner：
+    嵌套 acquire 递增引用计数，内层 release 只递减，只有最外层 release
+    把计数归零时才真正放行其它任务；不同 owner 仍严格 409 互斥。
+    """
 
     def __init__(self) -> None:
-        self._holders: dict[str, str] = {}
+        self._holders: dict[str, tuple[str, int]] = {}
 
     @staticmethod
     def key(profile: str) -> str:
@@ -129,18 +134,34 @@ class ProfileLock:
 
     def acquire(self, profile: str, owner: str) -> None:
         key = self.key(profile)
-        holder = self._holders.get(key)
-        if holder and holder != owner:
+        entry = self._holders.get(key)
+        if entry and entry[0] != owner:
             raise ProfileConflict("该平台浏览器资料正在被其它任务使用，请等待完成后重试")
-        self._holders[key] = owner
+        self._holders[key] = (owner, entry[1] + 1 if entry else 1)
 
     def release(self, profile: str, owner: str) -> None:
         key = self.key(profile)
-        if self._holders.get(key) == owner:
+        entry = self._holders.get(key)
+        if not entry or entry[0] != owner:
+            return
+        depth = entry[1] - 1
+        if depth <= 0:
             self._holders.pop(key, None)
+        else:
+            self._holders[key] = (owner, depth)
 
     def is_locked(self, profile: str) -> bool:
         return self.key(profile) in self._holders
+
+    def holder(self, profile: str) -> str | None:
+        """返回当前持锁 owner；未被占用时返回 None。"""
+        entry = self._holders.get(self.key(profile))
+        return entry[0] if entry else None
+
+    def depth(self, profile: str) -> int:
+        """返回当前持锁嵌套层数；未被占用时返回 0。"""
+        entry = self._holders.get(self.key(profile))
+        return entry[1] if entry else 0
 
 
 profile_locks = ProfileLock()
@@ -180,6 +201,10 @@ class Provider(ABC):
 
     def lock_key(self, paths: AppPaths) -> str:
         return self.profile_dir(paths)
+
+    def login_owner(self) -> str:
+        """登录任务的统一锁归属名；预持锁与 provider.login() 内部须一致。"""
+        return f"login:{self.platform_id}"
 
     def field_meta(self, columns: list[str] | None = None) -> list[dict[str, Any]]:
         """返回与报表列等长同序的字段释义；各平台覆写以标注真实口径。"""

@@ -153,7 +153,7 @@ class MiguProvider(Provider):
         handle_holder: list | None = None,
         timeout: float | None = None,
     ) -> ProcessResult:
-        owner = f"login:{self.platform_id}"
+        owner = self.login_owner()
         try:
             profile_locks.acquire(migu_profile_dir(paths), owner)
         except ProfileConflict as exc:

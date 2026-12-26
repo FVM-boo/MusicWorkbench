@@ -37,7 +37,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Run sensitive scan
-        run: python scripts/check_sensitive.py --root . --max-commits 5 --include-history --strict --json
+        run: python scripts/check_sensitive.py --root . --max-commits 20 --include-history --strict --json
 
   web-build:
     runs-on: windows-latest

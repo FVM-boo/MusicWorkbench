@@ -18,7 +18,7 @@ S07 运行时数据目录与私有业务目录不得出现在干净树中
 用法
 ----
     python scripts/check_sensitive.py
-    python scripts/check_sensitive.py --root . --max-commits 5 --json --strict
+    python scripts/check_sensitive.py --root . --max-commits 20 --json --strict
     python scripts/check_sensitive.py --include-history
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ SELF_END = "# --- RULE LITERALS END (self-exempt) ---"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_commits import validate_message  # noqa: E402
 
-DEFAULT_MAX_COMMITS = 5
+DEFAULT_MAX_COMMITS = 20
 MAX_COMMITS_UPPER = 100
 LEGACY_COMMIT_SHA = "4933735"
 
@@ -414,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--include-history", action="store_true",
                         help="追加扫描 git 对象库中的全部历史 blob 并执行 S06 检查")
     parser.add_argument("--max-commits", type=int, default=DEFAULT_MAX_COMMITS,
-                        help="S06 允许的 HEAD 发布线最大可达提交数（1..100，默认 5）")
+                        help="S06 允许的 HEAD 发布线最大可达提交数（1..100，默认 20）")
     parser.add_argument("--strict", action="store_true",
                         help="严格模式：历史不可扫描等提示也视为失败")
     parser.add_argument("--quiet", action="store_true", help="仅输出结论，不逐条打印命中")

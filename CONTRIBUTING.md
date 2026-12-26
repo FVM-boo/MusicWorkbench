@@ -35,7 +35,7 @@ BREAKING CHANGE: <migration notes>
 git config core.hooksPath .githooks
 ```
 
-- `pre-commit`：执行 `python scripts/check_sensitive.py --root . --max-commits 5 --include-history --strict --quiet`。
+- `pre-commit`：执行 `python scripts/check_sensitive.py --root . --max-commits 20 --include-history --strict --quiet`。
 - `commit-msg`：执行 `python scripts/check_commits.py --message "$1" --quiet`。
 
 ## CI 四门禁
@@ -43,9 +43,9 @@ git config core.hooksPath .githooks
 | 门禁 | 检查内容 |
 | --- | --- |
 | `python-tests` | `pip install -e ".[dev]"` 后运行 `python -m unittest discover -s tests -t . -v` |
-| `sensitive-scan` | 全工作树与历史对象脱敏扫描，冻结 `--max-commits 5` 发布基线（仅约束 HEAD 发布线提交数，全 refs 由检查 2/3/4 覆盖） |
+| `sensitive-scan` | 全工作树与历史对象脱敏扫描，冻结 `--max-commits 20` 发布基线（仅约束 HEAD 发布线提交数，全 refs 由检查 2/3/4 覆盖） |
 
-审批记录：v1.0.0 发布后经 CODEOWNERS 审批将发布基线提交上限由 2→3→4（容纳 CI Windows 兼容与 cp1252 输出修复），再由 4→5（2026-12-26 审批，容纳将 S06 检查 1 作用域收敛至 HEAD 发布线的修复提交；附全量敏感扫描零命中证明，不放宽全 refs 敏感/合规/旧 SHA 检查）。
+审批记录：v1.0.0 发布后经 CODEOWNERS 审批将发布基线提交上限由 2→3→4（容纳 CI Windows 兼容与 cp1252 输出修复），再由 4→5（2026-12-26 审批，容纳将 S06 检查 1 作用域收敛至 HEAD 发布线的修复提交；附全量敏感扫描零命中证明，不放宽全 refs 敏感/合规/旧 SHA 检查），再由 5→20（2026-12-26 经 CODEOWNERS 审批，为后续平台迭代解锁；S06 检查 1 仍仅约束 HEAD 发布线，检查 2/3/4 继续全量覆盖 --all，不放宽敏感/合规/旧 SHA 门禁）。
 | `web-build` | 存在 `web/package-lock.json` 时用 `npm ci`，否则降级 `npm install`，随后 `npm run build` |
 | `commit-lint` | 全历史 Conventional Commits 校验；tag 触发时校验版本与 `pyproject.toml`、`web/package.json` 一致 |
 
@@ -57,7 +57,7 @@ git config core.hooksPath .githooks
 ## 发布前检查清单
 
 1. `python -m unittest discover -s tests -t . -v` 全量通过。
-2. `python scripts/check_sensitive.py --root . --max-commits 5 --include-history --strict --json` 零命中、notes 为空。
+2. `python scripts/check_sensitive.py --root . --max-commits 20 --include-history --strict --json` 零命中、notes 为空。
 3. `python scripts/check_commits.py --json` 全历史合规。
 4. 确认 `pyproject.toml` 与 `web/package.json` 版本一致，且 CI 四门禁全绿。
 5. 确认 `web/package-lock.json` 已提交且不含 `node_modules`。

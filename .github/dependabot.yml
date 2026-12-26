@@ -8,3 +8,8 @@ updates:
     directory: "/web"
     schedule:
       interval: weekly
+    groups:
+      vite-ecosystem:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-vue"

@@ -270,7 +270,7 @@ async def login_account(request: Request, body: LoginIn):
         provider = get_provider(body.platform)
         if provider is None:
             raise HTTPException(status_code=500, detail="平台 Provider 缺失")
-        owner = f"accounts-login:{body.platform}"
+        owner = provider.login_owner()
         try:
             profile_locks.acquire(provider.lock_key(paths), owner)
         except ProfileConflict as exc:
@@ -296,10 +296,14 @@ async def login_account(request: Request, body: LoginIn):
                 from . import modules as modules_routes
                 modules_routes.invalidate_status_cache(paths.root)
 
-        job = manager.submit(
-            "collector", "login", provider_runner,
-            {"platform": body.platform, "user": body.user},
-        )
+        try:
+            job = manager.submit(
+                "collector", "login", provider_runner,
+                {"platform": body.platform, "user": body.user},
+            )
+        except BaseException:
+            profile_locks.release(provider.lock_key(paths), owner)
+            raise
         return {"job_id": job.id}
 
     script = os.path.join(paths.collector_src(), "scripts", "login-user.js")

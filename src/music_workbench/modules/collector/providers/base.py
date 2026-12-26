@@ -10,6 +10,7 @@ import csv
 import json
 import os
 import re
+import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Callable
@@ -111,6 +112,24 @@ def platform_data_dir(paths: AppPaths, platform_id: str) -> str:
 def python_script(relative: str) -> str:
     """定位包内 Python 脚本（源码布局与 _MEIPASS 布局通用）。"""
     return str(bundle_dir() / "modules" / relative)
+
+
+def python_argv(paths: AppPaths, script: str) -> list[str]:
+    """构造「解释器 + 脚本」argv，兼容源码态与打包态便携 Python 隔离模式。
+
+    Windows CreateProcess 不能直接执行 .py；打包态 sys.executable 指向主程序 exe，
+    且便携 Python 带 python313._pth 以隔离模式运行，不自动把脚本目录加入 sys.path，
+    故以 -c bootstrap 注入脚本目录后经 runpy.run_path 执行（保留 __file__ 与 sys.argv）。
+    """
+    script_path = str(script)
+    if getattr(sys, "frozen", False):
+        bootstrap = (
+            "import runpy, sys\n"
+            f"sys.path.insert(0, {os.path.dirname(script_path)!r})\n"
+            f"runpy.run_path({script_path!r}, run_name='__main__')\n"
+        )
+        return [paths.python_exe(), "-c", bootstrap]
+    return [sys.executable, script_path]
 
 
 class ProfileConflict(RuntimeError):

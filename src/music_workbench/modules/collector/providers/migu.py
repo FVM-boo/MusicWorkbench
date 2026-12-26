@@ -16,6 +16,7 @@ from .base import (
     delta_pct,
     platform_data_dir,
     profile_locks,
+    python_argv,
     python_script,
     read_csv_rows,
     read_json,
@@ -111,7 +112,10 @@ class MiguProvider(Provider):
         return build_field_meta(self.platform_id, columns)
 
     async def status(self, paths: AppPaths) -> dict[str, Any]:
-        result = await _call_script([migu_stats_path(), *_common_argv(paths), "status", "--json"], timeout=30)
+        result = await _call_script(
+            [*python_argv(paths, migu_stats_path()), *_common_argv(paths), "status", "--json"],
+            timeout=30,
+        )
         payload: dict[str, Any] = {}
         for line in result.stdout.splitlines():
             if line.startswith("STATUS_JSON:"):
@@ -135,14 +139,14 @@ class MiguProvider(Provider):
 
     def login_command(self, paths: AppPaths) -> tuple[list[str], dict[str, str]]:
         return (
-            [migu_stats_path(), *_common_argv(paths), "login", "--wait-login", "600"],
+            [*python_argv(paths, migu_stats_path()), *_common_argv(paths), "login", "--wait-login", "600"],
             _env(paths),
         )
 
     def fetch_command(self, paths: AppPaths) -> tuple[list[str], dict[str, str]]:
         # wait-login 仅 20 秒：后台采集不得卡在 600 秒登录等待
         return (
-            [migu_stats_path(), *_common_argv(paths), "collect", "--wait-login", "20"],
+            [*python_argv(paths, migu_stats_path()), *_common_argv(paths), "collect", "--wait-login", "20"],
             _env(paths),
         )
 

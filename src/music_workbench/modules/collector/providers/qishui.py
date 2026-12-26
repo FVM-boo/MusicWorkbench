@@ -8,7 +8,6 @@ Cookie / msToken / UserID / ShortID 绝不进入日志、报表列或接口响�
 from __future__ import annotations
 
 import os
-import sys
 from typing import Any
 
 from ....config import AppPaths
@@ -20,6 +19,7 @@ from .base import (
     Provider,
     platform_data_dir,
     profile_locks,
+    python_argv,
     python_script,
     read_csv_rows,
     sanitize_output,
@@ -112,7 +112,8 @@ class QishuiProvider(Provider):
     def fetch_command(self, paths: AppPaths) -> tuple[list[str], dict[str, str]]:
         """CLI 兜底：独立脚本直接采集并落盘；常规路径由 fetch() 持锁调用。"""
         return (
-            [sys.executable, python_script("collector/py/qishui_stats.py"), "--root", paths.root, "collect"],
+            [*python_argv(paths, python_script("collector/py/qishui_stats.py")),
+             "--root", paths.root, "collect"],
             {"PYTHONIOENCODING": "utf-8", "MUSIC_WORKBENCH_ROOT": paths.root},
         )
 

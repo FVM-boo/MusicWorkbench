@@ -316,8 +316,16 @@ def read_cookie_header(root: str) -> str:
 
 
 def read_ms_token(root: str) -> str:
-    """仅从本地持久登录态读取 msToken；不存在时返回空串。"""
+    """按 msToken.txt → cookie.txt → state.json 优先级读取本地 msToken；不存在时返回空串。"""
     auth_dir = os.path.join(root, "data", "auth", "qishui")
+    token_file = os.path.join(auth_dir, "msToken.txt")
+    try:
+        with open(token_file, "r", encoding="utf-8-sig") as fh:
+            token = fh.readline().strip()
+        if token:
+            return token
+    except OSError:
+        pass
     candidates = [os.path.join(auth_dir, "cookie.txt")]
     for name in candidates:
         try:

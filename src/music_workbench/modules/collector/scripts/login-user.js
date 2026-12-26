@@ -40,6 +40,27 @@ const label = PLATFORM_LABELS[platformId] || platformId;
 const authDir = process.env.MW_AUTH_DIR || '';
 const stateFile = authDir ? path.join(authDir, platformId, 'state.json') : '';
 const cookieFile = authDir ? path.join(authDir, platformId, 'cookie.txt') : '';
+const msTokenFile = authDir ? path.join(authDir, platformId, 'msToken.txt') : '';
+
+// 汽水平台独立捕获 msToken：仅原子写单行纯 token 至 msToken.txt；不打印、不写 state.json/cookie.txt
+function attachMsTokenCapture(context, platformId, authDir) {
+  if (platformId !== 'qishui' || !authDir) return;
+  const target = path.join(authDir, platformId, 'msToken.txt');
+  let lastToken = '';
+  context.on('request', (req) => {
+    try {
+      const u = new URL(req.url());
+      if (u.hostname !== 'music.douyin.com') return;
+      const token = (u.searchParams.get('msToken') || '').trim();
+      if (!token || token === lastToken || /[\r\n\0]/.test(token)) return;
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const tmp = `${target}.tmp.${process.pid}`;
+      fs.writeFileSync(tmp, token + '\n', 'utf-8');
+      fs.renameSync(tmp, target);
+      lastToken = token;
+    } catch (e) {}
+  });
+}
 
 let browser;
 let server;
@@ -64,6 +85,7 @@ try {
   };
   if (restored) ctxOptions.storageState = stateFile;
   const context = await browser.newContext(ctxOptions);
+  attachMsTokenCapture(context, platformId, authDir);
   const page = await context.newPage();
 
   let stateSaved = false;

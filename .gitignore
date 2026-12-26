@@ -28,6 +28,7 @@ config/*.local.*
 *.cookie
 *.cookie.txt
 cookie.txt
+**/msToken.txt
 storage-state.json
 storage_state.json
 **/auth/

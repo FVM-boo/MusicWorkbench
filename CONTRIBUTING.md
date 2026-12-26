@@ -8,7 +8,7 @@
 - 分支命名：`<type>/<slug>`，其中 `<type>` 限 `feat|fix|docs|chore|release|hotfix`，`<slug>` 使用小写字母、数字与短横线。
 - 短生命周期：分支建议 2 天内合入，避免长期并行分支；合入前先同步 `main`。
 - 合并方式：统一使用 **Squash Merge** 合入 `main`，保证线性历史与单一提交对应单一变更。
-- 审批要求：至少 1 位 CODEOWNERS 审批通过后方可合并；CI 四门禁全部通过。
+- 审批要求：**单人维护模式**下 `required_approving_review_count = 0`，禁止直推 `main`、强制 PR + CI 四门禁全绿 + 线性历史，维护者可自合并；未来增加维护者时将审批数提升为 1。
 
 ## 提交规范
 
@@ -68,7 +68,7 @@ git config core.hooksPath .githooks
 
 分支保护（`main`）：
 
-- Require a pull request before merging，且 require approvals = 1。
+- Require a pull request before merging，且 require approvals = 0（单人维护模式；未来增加维护者可提升为 1）。
 - Dismiss stale pull request approvals when new commits are pushed。
 - Require linear history，禁止 force push 与分支删除。
 - Require status checks to pass：`python-tests`、`sensitive-scan`、`web-build`、`commit-lint`。

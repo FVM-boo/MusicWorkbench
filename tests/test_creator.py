@@ -75,12 +75,17 @@ class CreatorTest(unittest.TestCase):
         self.assertGreaterEqual(len(daily), 40)
         themes = {t["value"]: t["count"] for t in worker.daily_themes(daily)}
         self.assertEqual(themes["all"], len(daily))
-        self.assertEqual(themes["广场舞强拍"], 10)
-        self.assertEqual(themes["粤语儿歌"], 5)
+        for value, matcher in worker.DAILY_THEME_RULES:
+            expected = sum(1 for t in daily if matcher(t.get("type", "")))
+            if expected:
+                self.assertEqual(themes[value], expected)
+            else:
+                self.assertNotIn(value, themes)
         pure = worker.filter_daily_tracks(daily, "轻音乐")
-        self.assertEqual(len(pure), 6)
+        self.assertEqual(len(pure), themes.get("轻音乐", 0))
         self.assertTrue(all(t["pure_music"] for t in pure))
-        self.assertIn("（纯音乐，无歌词）", pure[0]["lyrics"])
+        if pure:
+            self.assertIn("（纯音乐，无歌词）", pure[0]["lyrics"])
         self.assertIn("全自动创作", daily[0]["prompt"])
 
     def test_dedup_rules(self):

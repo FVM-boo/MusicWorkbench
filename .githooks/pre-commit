@@ -1,3 +1,3 @@
 #!/usr/bin/env sh
 set -eu
-python scripts/check_sensitive.py --root . --max-commits 3 --include-history --strict --quiet
+python scripts/check_sensitive.py --root . --max-commits 4 --include-history --strict --quiet

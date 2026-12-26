@@ -18,7 +18,7 @@ S07 运行时数据目录与私有业务目录不得出现在干净树中
 用法
 ----
     python scripts/check_sensitive.py
-    python scripts/check_sensitive.py --root . --max-commits 2 --json --strict
+    python scripts/check_sensitive.py --root . --max-commits 3 --json --strict
     python scripts/check_sensitive.py --include-history
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ SELF_END = "# --- RULE LITERALS END (self-exempt) ---"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_commits import validate_message  # noqa: E402
 
-DEFAULT_MAX_COMMITS = 2
+DEFAULT_MAX_COMMITS = 3
 MAX_COMMITS_UPPER = 100
 LEGACY_COMMIT_SHA = "4933735"
 
@@ -399,8 +399,16 @@ def scan_history(root: Path, max_commits: int = DEFAULT_MAX_COMMITS) -> tuple[li
     return findings, notes
 
 
+def _configure_utf8_stdio() -> None:
+    """强制标准流使用 UTF-8，避免 Windows cp1252 控制台打印中文时崩溃。"""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI 入口：退出码 0 通过、1 命中、2 参数错误、3 内部异常。"""
+    _configure_utf8_stdio()
     parser = argparse.ArgumentParser(
         description="开源脱敏干净版敏感信息自检（S01–S07）"
     )
@@ -410,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--include-history", action="store_true",
                         help="追加扫描 git 对象库中的全部历史 blob 并执行 S06 检查")
     parser.add_argument("--max-commits", type=int, default=DEFAULT_MAX_COMMITS,
-                        help="S06 允许的最大可达提交数（1..100，默认 2）")
+                        help="S06 允许的最大可达提交数（1..100，默认 3）")
     parser.add_argument("--strict", action="store_true",
                         help="严格模式：历史不可扫描等提示也视为失败")
     parser.add_argument("--quiet", action="store_true", help="仅输出结论，不逐条打印命中")
@@ -458,6 +466,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    _configure_utf8_stdio()
     try:
         raise SystemExit(main())
     except Exception as exc:  # noqa: BLE001

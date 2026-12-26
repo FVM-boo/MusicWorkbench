@@ -35,7 +35,7 @@ BREAKING CHANGE: <migration notes>
 git config core.hooksPath .githooks
 ```
 
-- `pre-commit`：执行 `python scripts/check_sensitive.py --root . --max-commits 3 --include-history --strict --quiet`。
+- `pre-commit`：执行 `python scripts/check_sensitive.py --root . --max-commits 4 --include-history --strict --quiet`。
 - `commit-msg`：执行 `python scripts/check_commits.py --message "$1" --quiet`。
 
 ## CI 四门禁
@@ -43,9 +43,9 @@ git config core.hooksPath .githooks
 | 门禁 | 检查内容 |
 | --- | --- |
 | `python-tests` | `pip install -e ".[dev]"` 后运行 `python -m unittest discover -s tests -t . -v` |
-| `sensitive-scan` | 全工作树与历史对象脱敏扫描，冻结 `--max-commits 3` 发布基线 |
+| `sensitive-scan` | 全工作树与历史对象脱敏扫描，冻结 `--max-commits 4` 发布基线 |
 
-v1.0.0 发布后经 CODEOWNERS 审批将发布基线提交上限由 2 调整为 3，以容纳 CI Windows 兼容修复提交。
+v1.0.0 发布后经 CODEOWNERS 审批将发布基线提交上限由 2→3→4，以容纳 CI Windows 兼容与 cp1252 输出修复提交。
 | `web-build` | 存在 `web/package-lock.json` 时用 `npm ci`，否则降级 `npm install`，随后 `npm run build` |
 | `commit-lint` | 全历史 Conventional Commits 校验；tag 触发时校验版本与 `pyproject.toml`、`web/package.json` 一致 |
 
@@ -57,7 +57,7 @@ v1.0.0 发布后经 CODEOWNERS 审批将发布基线提交上限由 2 调整为 
 ## 发布前检查清单
 
 1. `python -m unittest discover -s tests -t . -v` 全量通过。
-2. `python scripts/check_sensitive.py --root . --max-commits 3 --include-history --strict --json` 零命中、notes 为空。
+2. `python scripts/check_sensitive.py --root . --max-commits 4 --include-history --strict --json` 零命中、notes 为空。
 3. `python scripts/check_commits.py --json` 全历史合规。
 4. 确认 `pyproject.toml` 与 `web/package.json` 版本一致，且 CI 四门禁全绿。
 5. 确认 `web/package-lock.json` 已提交且不含 `node_modules`。

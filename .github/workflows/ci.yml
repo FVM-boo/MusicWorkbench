@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Run sensitive scan
-        run: python scripts/check_sensitive.py --root . --max-commits 2 --include-history --strict --json
+        run: python scripts/check_sensitive.py --root . --max-commits 3 --include-history --strict --json
 
   web-build:
     runs-on: windows-latest
@@ -48,6 +48,7 @@ jobs:
           node-version: '22'
       - name: Install web dependencies
         working-directory: web
+        shell: bash
         run: |
           if [ -f package-lock.json ]; then
             npm ci

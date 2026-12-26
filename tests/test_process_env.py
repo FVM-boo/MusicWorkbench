@@ -72,14 +72,19 @@ class ProcessEnvTest(unittest.TestCase):
                             f"系统变量缺失：{key}")
 
     def test_child_env_merges_extra_and_does_not_mutate_parent(self):
-        with mock.patch.dict(os.environ, HOST_POISON):
+        # 自注入宿主变量，不依赖 CI runner 或宿主环境是否预先存在 LSBOX_SHMEM_NAME
+        injected = {**HOST_POISON, "PYTHONUTF8": "1"}
+        parent_before = dict(os.environ)
+        with mock.patch.dict(os.environ, injected):
             env = child_env({"PYTHONUTF8": "0", "MW_CUSTOM": "ok"})
+            self.assertEqual(os.environ["PYTHONUTF8"], "1")
+            self.assertEqual(os.environ["LSBOX_SHMEM_NAME"], HOST_POISON["LSBOX_SHMEM_NAME"])
+            self.assertEqual(os.environ.get("MW_CUSTOM"), parent_before.get("MW_CUSTOM"))
         self.assertEqual(env["PYTHONUTF8"], "0")
         self.assertEqual(env["MW_CUSTOM"], "ok")
         self.assertNotIn("LSBOX_SHMEM_NAME", env)
         self.assertNotIn("PYTHONPATH", env)
-        self.assertEqual(os.environ["PYTHONUTF8"], "1") if "PYTHONUTF8" in os.environ else None
-        self.assertIn("LSBOX_SHMEM_NAME", os.environ)
+        self.assertEqual(os.environ, parent_before)
 
     def test_run_command_sanitizes_inherited_env(self):
         """核心子进程封装必须过滤宿主/沙箱注入变量后再派生子进程。"""
@@ -100,9 +105,10 @@ class ProcessEnvTest(unittest.TestCase):
         """创作工人子进程在清洗后的 child_env 下可正常执行（--help）。"""
         script = os.path.join(ROOT, "src", "music_workbench", "modules", "creator", "worker.py")
         portable = os.path.join(ROOT, "runtime", "python", "python.exe")
-        interpreters = [[sys.executable, "-I", script]]
+        # -I 忽略 child_env 提供的 PYTHONUTF8 / PYTHONIOENCODING，需以 -X utf8 强制 UTF-8 输出
+        interpreters = [[sys.executable, "-I", "-X", "utf8", script]]
         if os.path.isfile(portable):
-            interpreters.append([portable, script])
+            interpreters.append([portable, "-X", "utf8", script])
         base = child_env({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
         # 即使父环境混入宿主 shim 变量，child_env 也要把它们从子进程环境中剔除
         for key in ("PYTHONHOME", "PYTHONPATH", "NODE_OPTIONS", "CODEBUDDY_MCP_CONFIG"):

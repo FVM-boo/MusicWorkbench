@@ -139,11 +139,13 @@ class AtomicStateTest(unittest.TestCase):
         """
         root = os.path.dirname(os.path.dirname(__file__))
         script = os.path.join(root, "src", "music_workbench", "modules", "creator", "worker.py")
-        interpreters = [[sys.executable, "-I", script]]
+        # -I 会忽略 PYTHONUTF8 / PYTHONIOENCODING，Windows cp1252 控制台打印中文帮助会崩溃；
+        # -X utf8 不受隔离模式影响，保证子进程始终以 UTF-8 输出。
+        interpreters = [[sys.executable, "-I", "-X", "utf8", script]]
         portable = os.path.join(root, "runtime", "python",
                                 "python.exe" if os.name == "nt" else "python")
         if os.path.isfile(portable):
-            interpreters.append([portable, script])
+            interpreters.append([portable, "-X", "utf8", script])
         for argv in interpreters:
             with self.subTest(python=os.path.basename(argv[0])):
                 proc = subprocess.run(
@@ -152,8 +154,6 @@ class AtomicStateTest(unittest.TestCase):
                     encoding="utf-8", errors="replace", timeout=60,
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
-                # 便携 Python 处于隔离模式，会忽略 PYTHONIOENCODING，中文帮助按系统编码输出；
-                # 因此只断言与编码无关的 usage 行。
                 self.assertIn("usage: worker.py", proc.stdout)
 
 

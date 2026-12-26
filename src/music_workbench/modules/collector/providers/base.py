@@ -203,7 +203,7 @@ class Provider(ABC):
         return self.profile_dir(paths)
 
     def login_owner(self) -> str:
-        """登录任务的统一锁归属名；预持锁与 provider.login() 内部须一致。"""
+        """登录任务的锁归属前缀；API 层须附加任务唯一后缀，避免并发登录互相放行。"""
         return f"login:{self.platform_id}"
 
     def field_meta(self, columns: list[str] | None = None) -> list[dict[str, Any]]:
@@ -230,7 +230,9 @@ class Provider(ABC):
         on_output: OutputCallback | None = None,
         handle_holder: list | None = None,
         timeout: float | None = None,
+        lock_owner: str | None = None,
     ) -> ProcessResult:
+        """启动登录进程；lock_owner 为同链路预持锁的 owner（默认使用平台前缀）。"""
         argv, env = self.login_command(paths)
         result = await run_command(
             argv,

@@ -135,12 +135,12 @@ class TestAccountLoginChain(unittest.TestCase):
                     paths = AppPaths(tmp)
                     provider = get_provider(platform)
                     key = provider.lock_key(paths)
-                    owner = provider.login_owner()
+                    owner = provider.login_owner() + ":job1"
                     profile_locks.acquire(key, owner)
                     try:
                         self.assertEqual(profile_locks.depth(key), 1)
                         with patch(_run_command_target(platform), return_value=_OK):
-                            result = asyncio.run(provider.login(paths, timeout=1))
+                            result = asyncio.run(provider.login(paths, timeout=1, lock_owner=owner))
                         self.assertEqual(result.returncode, 0, result.stderr)
                         self.assertNotIn("该平台浏览器资料正在被其它任务使用", result.stderr)
                         # 内层 finally 已执行，但外层仍持锁，其余任务仍须 409
@@ -185,18 +185,60 @@ class TestAccountLoginChain(unittest.TestCase):
                     paths = AppPaths(tmp)
                     provider = get_provider(platform)
                     key = provider.lock_key(paths)
-                    owner = provider.login_owner()
+                    owner = provider.login_owner() + ":job1"
                     profile_locks.acquire(key, owner)
                     try:
                         with patch(_run_command_target(platform), side_effect=RuntimeError("boom")):
                             with self.assertRaises(RuntimeError):
-                                asyncio.run(provider.login(paths, timeout=1))
+                                asyncio.run(provider.login(paths, timeout=1, lock_owner=owner))
                         self.assertEqual(profile_locks.depth(key), 1)
                         with self.assertRaises(ProfileConflict):
                             profile_locks.acquire(key, "fetch:" + platform)
                     finally:
                         profile_locks.release(key, owner)
                     self.assertFalse(profile_locks.is_locked(key))
+
+    def test_api_two_concurrent_login_jobs_conflict_409(self):
+        """不同登录任务并发同一 profile 仍严格返回 409（用户连点场景）。"""
+        from music_workbench.core import manager
+
+        async def scenario(platform: str) -> None:
+            with tempfile.TemporaryDirectory(prefix="mw_api_login_race_") as tmp:
+                app = create_app(root=tmp)
+                paths = app.state.paths
+                provider = get_provider(platform)
+                key = provider.lock_key(paths)
+                gate = asyncio.Event()
+                first_id = ""
+
+                async def slow_run(*args, **kwargs):
+                    await gate.wait()
+                    return _OK
+
+                with patch(_run_command_target(platform), side_effect=slow_run):
+                    with patch.object(provider, "status", return_value={"logged_in": True, "name": ""}):
+                        try:
+                            status, data = await post_json(app, "/api/accounts/login", {"platform": platform})
+                            self.assertEqual(status, 200, data)
+                            first_id = data["job_id"]
+                            for _ in range(100):
+                                if profile_locks.is_locked(key):
+                                    break
+                                await asyncio.sleep(0.01)
+                            self.assertTrue(profile_locks.is_locked(key))
+                            status2, data2 = await post_json(app, "/api/accounts/login", {"platform": platform})
+                            self.assertEqual(status2, 409, data2)
+                            self.assertIn("该平台浏览器资料正在被其它任务使用", str(data2))
+                        finally:
+                            gate.set()
+                            if first_id:
+                                await _wait_job(manager, first_id)
+                self.assertFalse(profile_locks.is_locked(key))
+                modules_routes.invalidate_status_cache(paths.root)
+
+        for platform in ("migu", "tencent", "qishui"):
+            with self.subTest(platform=platform):
+                asyncio.run(scenario(platform))
 
     def test_submit_failure_releases_prelock(self):
         """accounts.py 在 manager.submit 抛异常时释放预持锁，不残留。"""

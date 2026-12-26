@@ -270,7 +270,8 @@ async def login_account(request: Request, body: LoginIn):
         provider = get_provider(body.platform)
         if provider is None:
             raise HTTPException(status_code=500, detail="平台 Provider 缺失")
-        owner = provider.login_owner()
+        # 每个登录任务独占 owner：同链路嵌套 acquire 复用，不同任务仍严格互斥
+        owner = f"{provider.login_owner()}:{uuid.uuid4().hex[:12]}"
         try:
             profile_locks.acquire(provider.lock_key(paths), owner)
         except ProfileConflict as exc:
@@ -279,7 +280,8 @@ async def login_account(request: Request, body: LoginIn):
         async def provider_runner(job: Job, emit, handles):
             try:
                 result = await provider.login(
-                    paths, on_output=emit, handle_holder=handles, timeout=900
+                    paths, on_output=emit, handle_holder=handles, timeout=900,
+                    lock_owner=owner,
                 )
                 if result.ok:
                     status = await provider.status(paths)

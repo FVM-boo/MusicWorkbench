@@ -175,8 +175,9 @@ class TencentProvider(Provider):
         on_output: OutputCallback | None = None,
         handle_holder: list | None = None,
         timeout: float | None = None,
+        lock_owner: str | None = None,
     ) -> ProcessResult:
-        owner = self.login_owner()
+        owner = lock_owner or self.login_owner()
         try:
             profile_locks.acquire(tencent_profile_dir(paths), owner)
         except ProfileConflict as exc:

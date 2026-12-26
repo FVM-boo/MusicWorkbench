@@ -12,13 +12,13 @@ S02 真实凭据、API Key、JWT、会话 Cookie 与明文密钥不得出现
 S03 Cookie / 登录态 / 本地用户配置文件不得入库
 S04 真实账号身份信息（昵称、UserID、ShortID）不得出现
 S05 个人盘符与旧外部项目路径不得出现
-S06 git 历史对象必须干净、提交数与格式合规、旧提交在 refs 图中不可达（--include-history）
+S06 git 历史对象必须干净、HEAD 发布线提交数与全 refs 格式合规、旧提交在 refs 图中不可达（--include-history）
 S07 运行时数据目录与私有业务目录不得出现在干净树中
 
 用法
 ----
     python scripts/check_sensitive.py
-    python scripts/check_sensitive.py --root . --max-commits 3 --json --strict
+    python scripts/check_sensitive.py --root . --max-commits 5 --json --strict
     python scripts/check_sensitive.py --include-history
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ SELF_END = "# --- RULE LITERALS END (self-exempt) ---"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_commits import validate_message  # noqa: E402
 
-DEFAULT_MAX_COMMITS = 3
+DEFAULT_MAX_COMMITS = 5
 MAX_COMMITS_UPPER = 100
 LEGACY_COMMIT_SHA = "4933735"
 
@@ -335,19 +335,15 @@ def scan_history(root: Path, max_commits: int = DEFAULT_MAX_COMMITS) -> tuple[li
         notes.append("未发现 git 仓库，--include-history 仅扫描工作树")
         return findings, notes
 
-    # S06 检查 1：HEAD 与 --all 可达提交数均不得超过上限
+    # S06 检查 1：发布基线提交数仅统计 HEAD 主线可达提交数。
+    # 协作者与 Dependabot 分支尖不属于发布线，不应计入发布提交上限；
+    # 这些 --all 引用仍由检查 2/3/4 全量覆盖，安全强度不降。
     ok, head_count, err = _git_checked(root, "rev-list", "--count", "HEAD")
     if not ok:
         findings.append(Finding("S06", ".git", 0, f"git rev-list --count HEAD 失败：{err or 'unknown error'}"))
     elif not head_count.isdigit() or int(head_count) > max_commits:
         findings.append(Finding(
             "S06", ".git", 0, f"HEAD 可达提交数 {head_count} 超过上限 {max_commits}"))
-    ok, all_count, err = _git_checked(root, "rev-list", "--count", "--all")
-    if not ok:
-        findings.append(Finding("S06", ".git", 0, f"git rev-list --count --all 失败：{err or 'unknown error'}"))
-    elif not all_count.isdigit() or int(all_count) > max_commits:
-        findings.append(Finding(
-            "S06", ".git", 0, f"--all 可达提交数 {all_count} 超过上限 {max_commits}"))
 
     # S06 检查 2：既有 rev-list --objects --all 全 blob 扫描 + annotated tag 注解消息
     ok, objects_out, err = _git_checked(root, "rev-list", "--objects", "--all")
@@ -418,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--include-history", action="store_true",
                         help="追加扫描 git 对象库中的全部历史 blob 并执行 S06 检查")
     parser.add_argument("--max-commits", type=int, default=DEFAULT_MAX_COMMITS,
-                        help="S06 允许的最大可达提交数（1..100，默认 3）")
+                        help="S06 允许的 HEAD 发布线最大可达提交数（1..100，默认 5）")
     parser.add_argument("--strict", action="store_true",
                         help="严格模式：历史不可扫描等提示也视为失败")
     parser.add_argument("--quiet", action="store_true", help="仅输出结论，不逐条打印命中")

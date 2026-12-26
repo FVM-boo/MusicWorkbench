@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "description": "平台注册表。新增平台时：1) 复制 _template 目录并改名；2) 修改 platform.json；3) 把目录名加入 platforms 数组。",
+  "default": "fanqie",
+  "platforms": [
+    "fanqie"
+  ]
+}

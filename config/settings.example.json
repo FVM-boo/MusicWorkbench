@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "app_version": "1.0.0",
+  "root": "",
+  "modules": {
+    "pipeline": {
+      "enabled": true,
+      "data_root": ""
+    },
+    "collector": {
+      "enabled": true,
+      "data_root": ""
+    },
+    "uploader": {
+      "enabled": true,
+      "data_root": ""
+    }
+  },
+  "runtime": {
+    "node": "",
+    "python": ""
+  },
+  "api_port": 8899,
+  "bridge_port": 8801,
+  "pace": {
+    "action_delay_min": 0.5,
+    "action_delay_max": 1.2,
+    "song_interval_min": 4.0,
+    "song_interval_max": 9.0
+  },
+  "cookie_file": "",
+  "exports_root": "",
+  "theme": "day"
+}

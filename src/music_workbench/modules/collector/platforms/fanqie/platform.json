@@ -1,0 +1,29 @@
+{
+  "id": "fanqie",
+  "name": "番茄音频",
+  "description": "番茄音频创作平台 - 作品指数数据统计",
+  "enabled": true,
+  "homeUrl": "https://www.novelfm.com/creator/music/dataCenter",
+  "cookieDomain": "https://www.novelfm.com",
+  "loginUrl": "https://www.novelfm.com/creator/music/dataCenter",
+  "metric": {
+    "name": "作品指数",
+    "apiField": "heat",
+    "unit": ""
+  },
+  "api": {
+    "overview": "get_music_stat_overview",
+    "trend": "get_music_stat_trend",
+    "trendListField": "music_stat_trend_list",
+    "trendTimeButtons": ["近30天", "近180天", "近1年"]
+  },
+  "timeWindows": [1, 7, 30, 90],
+  "history": {
+    "label": "当日作品指数",
+    "maxLookbackDays": 16,
+    "note": "趋势接口最多回溯16天，更长窗口依赖本地每日累积"
+  },
+  "report": {
+    "header": "统计日期,近1天,近7天,近30天,近90天,累计作品指数,历史天数,覆盖1,覆盖7,覆盖30,覆盖90,运行时间"
+  }
+}

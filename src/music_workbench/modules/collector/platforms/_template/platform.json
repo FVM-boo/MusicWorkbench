@@ -1,0 +1,29 @@
+{
+  "id": "newplatform",
+  "name": "新平台名称",
+  "description": "平台描述",
+  "enabled": false,
+  "homeUrl": "https://example.com/dataCenter",
+  "cookieDomain": "https://example.com",
+  "loginUrl": "https://example.com/login",
+  "metric": {
+    "name": "播放量",
+    "apiField": "play_count",
+    "unit": ""
+  },
+  "api": {
+    "overview": "get_xxx_overview",
+    "trend": "get_xxx_trend",
+    "trendListField": "trend_list",
+    "trendTimeButtons": ["近7天", "近30天"]
+  },
+  "timeWindows": [1, 7, 30, 90],
+  "history": {
+    "label": "当日播放量",
+    "maxLookbackDays": 0,
+    "note": "说明该平台趋势接口能回溯多少天"
+  },
+  "report": {
+    "header": "统计日期,近1天,近7天,近30天,近90天,累计播放量,历史天数,覆盖1,覆盖7,覆盖30,覆盖90,运行时间"
+  }
+}

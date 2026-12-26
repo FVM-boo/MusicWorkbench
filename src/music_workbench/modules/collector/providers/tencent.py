@@ -15,6 +15,7 @@ from .base import (
     delta_pct,
     platform_data_dir,
     profile_locks,
+    python_argv,
     python_script,
     read_csv_rows,
     read_json,
@@ -128,7 +129,7 @@ class TencentProvider(Provider):
 
     async def status(self, paths: AppPaths) -> dict[str, Any]:
         result = await run_command(
-            [SCRIPT, *_common_argv(paths), "status", "--json"],
+            [*python_argv(paths, SCRIPT), *_common_argv(paths), "status", "--json"],
             cwd=os.path.dirname(SCRIPT),
             env=_env(paths),
             timeout=30,
@@ -158,16 +159,16 @@ class TencentProvider(Provider):
 
     def login_command(self, paths: AppPaths) -> tuple[list[str], dict[str, str]]:
         return (
-            [SCRIPT, *_common_argv(paths), "login", "--timeout", "300"],
+            [*python_argv(paths, SCRIPT), *_common_argv(paths), "login", "--timeout", "300"],
             _env(paths),
         )
 
     def import_browser_command(self, paths: AppPaths) -> tuple[list[str], dict[str, str]]:
         """显式可选：从本机 Edge/Chrome 导入 Token（绝不自动调用）。"""
-        return ([SCRIPT, *_common_argv(paths), "import-browser"], _env(paths))
+        return ([*python_argv(paths, SCRIPT), *_common_argv(paths), "import-browser"], _env(paths))
 
     def fetch_command(self, paths: AppPaths) -> tuple[list[str], dict[str, str]]:
-        return ([SCRIPT, *_common_argv(paths), "collect"], _env(paths))
+        return ([*python_argv(paths, SCRIPT), *_common_argv(paths), "collect"], _env(paths))
 
     async def login(
         self,
